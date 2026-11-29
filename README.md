@@ -1,5 +1,7 @@
 # 🚗 Vehicle API
 
+[![CI/CD](https://github.com/LazaroDevelop/Vehicles/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/LazaroDevelop/Vehicles/actions/workflows/ci-cd.yml)
+
 **Description**
 A RESTful API for registering and managing vehicle operations, built with Java 21 and Spring Boot 3.4.5.
 
@@ -54,10 +56,10 @@ spring:
 #### Running with Docker Compose
 
 ```bash
-docker-compose up --build
+docker compose --profile app up --build
 ```
 
-This will start the API along with a PostgreSQL container.
+This builds the API image and starts it along with a PostgreSQL container. Without `--profile app` only PostgreSQL starts (this is what `mvn spring-boot:run` does automatically through Spring Boot's Docker Compose support).
 
 ---
 
@@ -106,7 +108,7 @@ Run via:
 
 ### 📄 API Documentation (Swagger)
 
-Access the Swagger UI at `http://localhost:8081/swagger-ui.html`.
+Access the Swagger UI at `http://localhost:8082/swagger-ui.html`.
 
 Placeholder for Swagger UI screenshot:
 
@@ -116,20 +118,56 @@ Placeholder for Swagger UI screenshot:
 
 ### 🐳 Docker
 
-* **Dockerfile** included for container image creation.
-* **Docker Compose** service definitions for API and database.
+The `Dockerfile` is a multi-stage build:
 
-Build image locally:
+1. **build** – `maven:3.9-eclipse-temurin-21` resolves dependencies (cached), packages the jar and splits it into Spring Boot layers.
+2. **runtime** – `eclipse-temurin:21-jre-alpine`, runs as a non-root user and copies only the extracted layers.
+
+No local Java or Maven is required to build the image:
 
 ```bash
-docker build -t vehicle-api:latest .
+docker build -t vehicle-api-service:local .
+docker run -p 8082:8082 -e DB_HOST=<host> -e DB_PORT=5432 vehicle-api-service:local
 ```
+
+JVM options can be passed through `JAVA_OPTS`.
+
+---
+
+### 🔁 CI/CD (GitHub Actions)
+
+Workflow: `.github/workflows/ci-cd.yml`
+
+| Trigger | Build & test | Docker image | Pushed tags |
+|---|---|---|---|
+| Pull request to `main` / `develop` | ✅ | build only | – |
+| Push to `feature/**`, `release/**`, `hotfix/**` | ✅ | build only | – |
+| Push to `develop` | ✅ | build + push | `develop`, `sha-<commit>` |
+| Push to `main` | ✅ | build + push | `latest`, `sha-<commit>` |
+| Tag `vX.Y.Z` | ✅ | build + push | `X.Y.Z`, `X.Y`, `sha-<commit>` |
+
+Pushed images are multi-arch (`linux/amd64`, `linux/arm64`) and published to `docker.io/<DOCKERHUB_USERNAME>/vehicle-api-service`.
+
+**Required repository settings** (Settings → Secrets and variables → Actions):
+
+* Variable `DOCKERHUB_USERNAME` – your Docker Hub user/namespace
+* Secret `DOCKERHUB_TOKEN` – a Docker Hub access token with *Read & Write* scope
+
+---
+
+### 🌿 Branching (GitFlow)
+
+* `main` – released code; every merge is deployed as `latest`.
+* `develop` – integration branch.
+* `feature/*` – branched from `develop`, merged back via pull request.
+* `release/*` – branched from `develop`, merged into `main` **and** `develop`, then tagged `vX.Y.Z`.
+* `hotfix/*` – branched from `main`, merged into `main` **and** `develop`.
 
 ---
 
 ### ⚙️ Usage
 
-Once the application is up, you can perform standard CRUD operations on `/api/vehicles`:
+Once the application is up, you can perform standard CRUD operations on `/api/v1/vehicles`:
 
 * `GET /api/vehicles/all` - List all vehicles
 * `GET /api/vehicles/{id}` - Get vehicle by ID
