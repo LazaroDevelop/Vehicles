@@ -150,7 +150,7 @@ Pushed images are multi-arch (`linux/amd64`, `linux/arm64`) and published to `do
 
 **Required repository settings** (Settings → Secrets and variables → Actions):
 
-* Variable `DOCKERHUB_USERNAME` – your Docker Hub user/namespace
+* `DOCKERHUB_USERNAME` – your Docker Hub user/namespace (as a variable or a secret)
 * Secret `DOCKERHUB_TOKEN` – a Docker Hub access token with *Read & Write* scope
 
 ---
