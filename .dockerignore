@@ -1,0 +1,12 @@
+target/
+data/
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+*.md
+LICENSE
+docker-compose.yaml
+Dockerfile
+.dockerignore
