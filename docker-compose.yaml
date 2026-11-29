@@ -1,5 +1,3 @@
-version: '3'
-
 services:
   postgres:
     image: postgres:12
@@ -12,3 +10,28 @@ services:
       POSTGRES_DB: vehicle_db
     volumes:
       - ./data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vehicle123 -d vehicle_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Containerized API. Behind the "app" profile so `mvn spring-boot:run`
+  # (spring-boot-docker-compose) only starts Postgres.
+  # Run the full stack with: docker compose --profile app up --build
+  vehicle-api:
+    profiles: ["app"]
+    build: .
+    image: vehicle-api-service:local
+    container_name: vehicle-api
+    ports:
+      - "8082:8082"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: vehicle_db
+      DB_USER: vehicle123
+      DB_PASSWORD: vcl*
+    depends_on:
+      postgres:
+        condition: service_healthy

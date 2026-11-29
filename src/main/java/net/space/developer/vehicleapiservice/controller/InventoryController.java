@@ -12,6 +12,7 @@ import net.space.developer.vehicleapiservice.common.assembler.RegistrationModelA
 import net.space.developer.vehicleapiservice.common.assembler.VehicleModelAssembler;
 import net.space.developer.vehicleapiservice.enums.VehicleType;
 import net.space.developer.vehicleapiservice.enums.gasoline.GasolineType;
+import net.space.developer.vehicleapiservice.model.ConversionModel;
 import net.space.developer.vehicleapiservice.model.RegistrationModel;
 import net.space.developer.vehicleapiservice.model.VehicleModel;
 import net.space.developer.vehicleapiservice.model.electrical.ElectricalRegisterInfo;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -126,17 +128,26 @@ public class InventoryController {
             @ApiResponse(responseCode = "204", description = "No content found"),
             @ApiResponse(responseCode = "400", description = "Bad request")
     })
-    public ResponseEntity<CollectionModel<EntityModel<VehicleModel>>> getAllPaginated(
+    public ResponseEntity<PagedModel<EntityModel<VehicleModel>>> getAllPaginated(
             @RequestParam("page") int page,
             @RequestParam("size") int size,
-            @RequestParam("sort") List<String> sort
+            @RequestParam(value = "sort", required = false) List<String> sort
     ){
-        String field = sort.getFirst();
-        String dir = sort.getLast();
+        if(Objects.nonNull(sort)){
 
-        Sort.Direction direction = dir.equals("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
+            String field = sort.getFirst();
+            String dir = sort.getLast();
 
-        PageRequest request = PageRequest.of(page, size, Sort.by(direction, field));
+            Sort.Direction direction = dir.equals("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
+
+            PageRequest request = PageRequest.of(page, size, Sort.by(direction, field));
+
+            var response = inventoryService.getAllVehicles(request);
+
+            return getCollectionModel(response);
+        }
+
+        PageRequest request = PageRequest.of(page, size);
 
         var response = inventoryService.getAllVehicles(request);
 
@@ -180,19 +191,30 @@ public class InventoryController {
             @ApiResponse(responseCode = "204", description = "No content found"),
             @ApiResponse(responseCode = "400", description = "Bad request")
     })
-    public ResponseEntity<CollectionModel<EntityModel<VehicleModel>>> getAllByVehicleTypePaginated(
+    public ResponseEntity<PagedModel<EntityModel<VehicleModel>>> getAllByVehicleTypePaginated(
             @RequestParam("type") String type,
             @RequestParam("page") int page,
             @RequestParam("size") int size,
-            @RequestParam("sort") List<String> sort
+            @RequestParam(value = "sort", required = false) List<String> sort
     ){
 
-        String field = sort.getFirst();
-        String dir = sort.getLast();
+        if(Objects.nonNull(sort)){
 
-        Sort.Direction direction = dir.equals("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
+            String field = sort.getFirst();
+            String dir = sort.getLast();
 
-        PageRequest request = PageRequest.of(page, size, Sort.by(direction, field));
+            Sort.Direction direction = dir.equals("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
+
+            PageRequest request = PageRequest.of(page, size, Sort.by(direction, field));
+
+            VehicleType vehicleType = VehicleType.valueOf(type);
+
+            var response = inventoryService.getVehiclesByType(vehicleType, request);
+
+            return getCollectionModel(response);
+        }
+
+        PageRequest request = PageRequest.of(page, size);
 
         VehicleType vehicleType = VehicleType.valueOf(type);
 
@@ -275,7 +297,7 @@ public class InventoryController {
      * Endpoint to transform or convert an electrical vehicle to a gasoline vehicle
      *
      * @param id the identifier of the electrical vehicle
-     * @param gasolineTypes the set of gasoline's that use the transformed car
+     * @param model the model with the set of gasoline's that use the transformed car
      * @return a {@link ResponseEntity} the converted instance of the vehicle {@link VehicleModel}
      */
     @PostMapping("/convert/{id}")
@@ -286,19 +308,19 @@ public class InventoryController {
             @ApiResponse(responseCode = "204", description = "No content found"),
             @ApiResponse(responseCode = "400", description = "Bad request")
     })
-    public ResponseEntity<EntityModel<ElectricalRegisterInfo>> convertVehicle(@PathVariable("id") Long id, @RequestBody Set<GasolineType> gasolineTypes){
+    public ResponseEntity<ElectricalRegisterInfo> convertVehicle(@PathVariable("id") Long id, @RequestBody ConversionModel model){
 
-        if(Objects.isNull(gasolineTypes) || gasolineTypes.isEmpty()){
+        if(Objects.isNull(model.getFuelType()) || model.getFuelType().isEmpty()){
             return ResponseEntity.badRequest().build();
         }
 
-        var response = inventoryService.transformIntoGasoline(id, gasolineTypes);
+        var response = inventoryService.transformIntoGasoline(id, model.getFuelType());
 
         if(Objects.isNull(response)){
             return ResponseEntity.noContent().build();
         }
 
-        return ResponseEntity.status(HttpStatus.OK).body(electricalRegisterInfoModelAssembler.toModel(response));
+        return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
     /**
@@ -344,14 +366,23 @@ public class InventoryController {
      * @param models the list of paged vehicle models
      * @return a {@link ResponseEntity} with the collection model of the vehicles
      */
-    private ResponseEntity<CollectionModel<EntityModel<VehicleModel>>> getCollectionModel(Page<VehicleModel> models){
+    private ResponseEntity<PagedModel<EntityModel<VehicleModel>>> getCollectionModel(Page<VehicleModel> models){
         if(Objects.isNull(models) || models.getContent().isEmpty()){
             return ResponseEntity.noContent().build();
         }
 
-        return ResponseEntity.status(HttpStatus.OK).body(CollectionModel.of(
-                models.map(vehicleModelAssembler::toModel),
-                linkTo(methodOn(InventoryController.class).getAllVehicles()).withSelfRel()
-        ));
+        PagedModel.PageMetadata metadata = new PagedModel.PageMetadata(
+                models.getSize(),
+                models.getNumber(),
+                models.getTotalElements(),
+                models.getTotalPages()
+        );
+
+        var response = PagedModel.of(
+                models.getContent().stream().map(vehicleModelAssembler::toModel).toList(),
+                metadata
+        );
+
+        return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 }
